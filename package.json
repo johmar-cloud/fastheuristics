@@ -1,0 +1,9 @@
+{
+  "name": "fastheuristics",
+  "version": "1.0.0",
+  "description": "THRESHOLD — Decision-making training game by Flow In Practice",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THRESHOLD — Flow In Practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%;background:#1D2431;color:#E9E9DD;font-family:'Inter',sans-serif}
+:root{
+  --bg:#1D2431;--surface:#243044;--cream:#E9E9DD;
+  --cream-dim:rgba(233,233,221,0.55);--cream-faint:rgba(233,233,221,0.07);
+  --cream-border:rgba(233,233,221,0.13);
+  --gold:#C4A882;--gold-dim:rgba(196,168,130,0.13);
+  --danger:#E05252;--success:#5BAD7F;--amber:#D4A843;
+}
+#app{max-width:780px;margin:0 auto;padding:28px 20px 48px}
+textarea{
+  font-family:'Inter',sans-serif;background:var(--cream-faint);
+  border:1px solid var(--cream-border);color:var(--cream);border-radius:8px;
+  padding:14px;font-size:14px;line-height:1.7;width:100%;resize:vertical;
+  outline:none;min-height:100px
+}
+textarea:focus{border-color:var(--gold)}
+button{cursor:pointer;font-family:'Inter',sans-serif}
+.btn-primary{
+  background:var(--gold);color:var(--bg);border:none;border-radius:7px;
+  padding:13px 36px;font-size:14px;font-weight:700;letter-spacing:.05em;
+  text-transform:uppercase;transition:opacity .2s
+}
+.btn-primary:hover{opacity:.85}
+.btn-outline{
+  background:transparent;border:1px solid var(--cream-border);color:var(--cream);
+  border-radius:7px;padding:11px 28px;font-size:13px;font-weight:600;
+  letter-spacing:.05em;text-transform:uppercase;transition:all .2s
+}
+.btn-outline:hover{border-color:var(--cream);background:var(--cream-faint)}
+.btn-danger{
+  background:transparent;border:1px solid var(--danger);color:var(--danger);
+  border-radius:6px;padding:8px 16px;font-size:12px;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase
+}
+.badge{
+  display:inline-flex;align-items:center;font-size:11px;font-weight:600;
+  letter-spacing:.06em;text-transform:uppercase;border-radius:4px;
+  padding:2px 8px;white-space:nowrap
+}
+.card{
+  background:var(--surface);border-radius:12px;
+  border:1px solid var(--cream-border);padding:24px
+}
+.score-label{
+  font-size:10px;font-weight:600;color:var(--cream-dim);
+  letter-spacing:.12em;text-transform:uppercase
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeIn .3s ease forwards}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+const S=[
+{id:1,cat:"Business",sub:"M&A",title:"Unexplained Price Drop",
+ scenario:"You are the lead buyer in an M&A process. The seller's CEO calls you directly — outside the banker channel — and drops the asking price by 18% with no explanation. Exclusivity expires in 48 hours. Your instinct says something is wrong. What do you do?",
+ cues:["The seller's CFO abruptly left the last diligence meeting 20 minutes early","The target's most recent quarterly revenue was restated downward","Two competing bidders withdrew from the process three weeks ago","Your banker has not been informed of this direct approach","The seller's outside counsel sent a revised SPA with two new warranty carve-outs this morning"],
+ coreAction:"Pause before countering — probe the reason for the drop through your banker before submitting any number.",
+ keyReason:"An unexplained seller concession almost always signals a hidden liability. The drop is covering something: a warranty claim, litigation, or revenue issue.",
+ fullModel:"Do not counter immediately. Call your banker, flag the direct CEO approach, and request 24 hours to understand why the price dropped. The CFO walkout, revenue restatement, and new warranty carve-outs are three simultaneous signals of a hidden problem. Counter at the new price plus a holdback or escrow once you identify the issue.",
+ pattern:"Unexplained Concession = Hidden Liability"},
+
+{id:2,cat:"Business",sub:"M&A",title:"DD Revenue Restatement",
+ scenario:"Mid due diligence on a €120M acquisition target. Your team discovers the past two years of revenue figures were restated — the auditor flagged a channel-stuffing issue. The seller says it is resolved. Signing is in 10 days. What do you do?",
+ cues:["The CFO who oversaw the restatement period resigned six months ago","The restated revenue impact is –€8M over two years (~7% of total)","The current auditor was only appointed 14 months ago","Three reference customers confirmed long-term satisfaction last week","The restatement is already publicly disclosed in the data room"],
+ coreAction:"Pause signing. Demand a rep-and-warranty extension and an escrow holdback, or commission a short forensic review before proceeding.",
+ keyReason:"CFO departure plus new auditor plus revenue restatement in the same period is a pattern that requires structural protection, not just the seller's word.",
+ fullModel:"Do not sign on the current timeline. Demand a €10M escrow holdback and extended warranty, or commission a 5-day forensic review. The combination of CFO resignation, auditor replacement, and channel-stuffing restatement in the same window is a pattern experienced practitioners treat as unresolved regardless of what the seller says.",
+ pattern:"Restatement Red Flag"},
+
+{id:3,cat:"Business",sub:"M&A",title:"Competing Bid in Exclusivity",
+ scenario:"You are in a signed exclusivity agreement with a target. A strategic buyer has approached the board directly, offering 12% more than your agreed price. Your exclusivity has 6 days remaining. You have 6 hours before their next board meeting. What do you do?",
+ cues:["Your exclusivity agreement includes a €3M break fee payable by the target if they breach it","The competing bidder has made two prior acquisitions in this sector — both abandoned post-DD","Your financing is fully committed and documented","The competing offer has no proof of financing attached","The target CEO told you last week the strategic fit with you was uniquely strong"],
+ coreAction:"Send a formal legal notice invoking your exclusivity rights and the break fee immediately — before any other move.",
+ keyReason:"A signed exclusivity clause with a €3M break fee is your strongest lever. Legal rights come before negotiation. Inaction during the board meeting window effectively waives your protection.",
+ fullModel:"Your first action is a formal legal notice to the target board invoking exclusivity and referencing the €3M break fee — before their board meeting. Simultaneously call the target CEO to reinforce financing certainty and strategic fit. The competing bidder's track record of abandoning deals and absence of financing proof are useful supporting points, but secondary. Your legal position is the primary weapon.",
+ pattern:"Exclusivity Rights First — Always"},
+
+{id:4,cat:"Business",sub:"M&A",title:"Key Man Departure Risk",
+ scenario:"Three days before signing a €45M SaaS acquisition, you discover the CTO — who built the core IP — has verbally accepted an offer at a direct competitor. He has not resigned. The seller has not disclosed this. Signing is in 72 hours. What do you do?",
+ cues:["The CTO owns no equity in the company","The product roadmap for 18 months is fully documented","You have a 6-month retention clause pre-negotiated for all C-suite","Two senior engineers report directly to the CTO and may follow him","The competitor who made the offer is a direct rival in your target market"],
+ coreAction:"Pause signing and engage the CTO directly — not through legal — to understand his real motivation before designing any retention.",
+ keyReason:"A contractual retention bonus fixes the wrong problem. The CTO has no equity and accepted an offer elsewhere — this is a motivation problem, not a contract gap. Lawyers cannot fix motivation.",
+ fullModel:"Do not proceed to signing without addressing this directly. Request a conversation with the CTO — not mediated by the seller. Understand what is driving his decision: equity, title, or autonomy. A tailored retention package negotiated directly costs less than discovering the problem post-close. The seller's non-disclosure is a material breach — document it and use it as leverage.",
+ pattern:"Key Man Motivation vs Contract"},
+
+{id:5,cat:"Business",sub:"M&A",title:"Regulatory Risk Surfaces",
+ scenario:"Six weeks from closing a €200M cross-border acquisition, your external counsel flags a new regulatory filing requirement that may apply — not flagged in original DD. Filing could take 90–120 days. Your lenders' funding commitment expires before the potential 120-day window. What do you do?",
+ cues:["The target operates in only one regulated sub-segment (15% of revenue)","Your legal counsel has 70% confidence the filing is NOT required","Two comparable deals in the same market closed without this filing last year","Your lenders have a 90-day funding commitment expiring before the potential 120-day window","The target's local counsel says filing IS mandatory"],
+ coreAction:"File proactively as a precaution and simultaneously negotiate a lender commitment extension — do not wait for a definitive legal opinion.",
+ keyReason:"Two counsels giving opposite answers on a mandatory filing at €200M deal size means the cost of being wrong if you skip it is catastrophic. The conservative path is also the cheaper path.",
+ fullModel:"File proactively with the regulator and negotiate a 60-day lender commitment extension in parallel. The extension fee is small relative to the cost of a collapsed deal. 70% confidence from counsel is not enough to skip a filing at this deal size. Two counsels contradicting each other is itself the signal to default to the conservative path.",
+ pattern:"Regulatory Ambiguity Protocol"},
+
+{id:6,cat:"Business",sub:"M&A",title:"Seller Accelerating Close",
+ scenario:"The seller's banker calls asking to pull the signing date forward by 3 weeks — from week 10 to week 7. No explanation given. Your DD is 70% complete with two open items, including an AR anomaly. What do you do?",
+ cues:["The seller recently hired a new CFO who starts in week 9","A competitor in the target's market announced a profit warning last week","Your DD team found one anomaly in accounts receivable ageing — not yet resolved","The seller has accepted your price and financing is committed","This is your third conversation with this seller's banker — they have been consistently professional"],
+ coreAction:"Agree to accelerate conditionally — move to week 8, but only once the AR anomaly is resolved and your financial model is complete.",
+ keyReason:"A new CFO starting week 9 is the most likely reason for the acceleration. Once embedded, a new CFO will almost certainly request additional management presentations and reviews, adding cost and delay.",
+ fullModel:"Counter with week 8 conditional on resolution of the AR anomaly and completion of your financial model. Holding at week 10 allows the new CFO to get involved and slow everything down. Agreeing to week 7 without resolving the AR anomaly creates a post-signing working capital claim risk.",
+ pattern:"New Management Momentum Risk"},
+
+{id:7,cat:"Business",sub:"M&A",title:"Your Banker Has a Conflict",
+ scenario:"Mid-process you discover your own buy-side M&A advisor recently advised the competing bidder on a separate transaction. Your banker says there is a Chinese wall. Your walk-away price was discussed in all three strategy sessions with this banker. You have 48 hours. What do you do?",
+ cues:["The conflict disclosure was buried in page 34 of their engagement letter — you missed it at signing","The competing bidder's CFO is a former colleague of your banker","Your banker has been present in all three sessions where your walk-away price was discussed","Replacing your banker mid-process would delay your bid by 2–3 weeks","You have a personal relationship with the bank's managing director"],
+ coreAction:"Confront your banker directly and demand a written Chinese wall certification from the bank's compliance officer within 24 hours. Adjust your bid strategy assuming your walk-away price may be compromised.",
+ keyReason:"Your banker has been in every session where your walk-away price was discussed and has a personal relationship with the competing bidder's CFO. A verbal assurance is not sufficient.",
+ fullModel:"Demand a written compliance certification — signed by the bank's compliance officer, not the banker — within 24 hours. Simultaneously treat your walk-away price as potentially known and recalibrate your bidding approach. Do not rely on a personal call to the MD. If certification is not provided, you have grounds to terminate the mandate.",
+ pattern:"Advisor Information Breach"},
+
+{id:8,cat:"Business",sub:"Negotiation",title:"Supplier Exclusivity Threat",
+ scenario:"Your key packaging supplier — 40% of your supply — says a competitor has offered them exclusivity starting in 60 days. They will drop you unless you match volume (30% increase) or pay a €200K retainer. No alternative supplier is qualified. What do you do?",
+ cues:["Your current contract requires 90 days notice for material changes","You used only 82% of last year's contracted volume","Qualifying a new supplier takes approximately 4 months","The competitor who made the offer launched only 8 months ago","The call came from the sales director, not the CEO"],
+ coreAction:"Invoke the 90-day notice clause in writing immediately to buy time. Counter with a modest volume uplift and begin parallel supplier qualification simultaneously.",
+ keyReason:"The 90-day contractual notice period resets the clock and signals you know your rights. The threat is likely a bluff from an 8-month-old competitor, but your 40% supply concentration is a real structural risk regardless.",
+ fullModel:"Your first move is invoking the 90-day notice clause in writing. Simultaneously begin qualifying an alternative supplier. Counter with a 10% volume uplift plus a quarterly review mechanism rather than the full 30% or the €200K retainer. The sales director making this call rather than the CEO further reduces the credibility of the threat.",
+ pattern:"Leverage Bluff / Concentration Risk"},
+
+{id:9,cat:"Business",sub:"Negotiation",title:"Force Majeure Claim",
+ scenario:"Your sole-source critical component supplier declares force majeure due to a factory flood. They can deliver 40% of your order in 3 weeks, the rest in 10 weeks. Your production line runs out in 4 weeks. What do you do?",
+ cues:["Your insurance covers supply disruption above €50K loss","A spot-market alternative exists at 35% premium","Your largest customer has a €15K/week delivery penalty clause","The supplier sent photos of the flood damage — it appears genuine","You have a personal relationship with the supplier's logistics director"],
+ coreAction:"Accept the 40% partial delivery immediately, activate spot-market procurement for the gap, and notify your customer proactively before any delivery failure occurs.",
+ keyReason:"The maths are clear: €15K/week customer penalty vs a 35% spot premium on the shortfall. Spot procurement is cheaper within 3 weeks of delay, and your insurance covers the overspend above €50K.",
+ fullModel:"Accept the partial delivery without negotiation. Immediately activate spot-market procurement for the shortfall. Notify your customer proactively today — proactive disclosure almost always results in penalty waivers. Calculate the spot premium vs the penalty exposure and submit the insurance claim in parallel.",
+ pattern:"Supply Chain Triage"},
+
+{id:10,cat:"Business",sub:"Negotiation",title:"Volume Discount Lock-In",
+ scenario:"Your main raw material supplier offers a 12% price reduction for a 3-year exclusive supply agreement at 120% of current volume. Your CFO wants to sign. Your strategy team is 6 weeks from a review that may reduce this material's use by 50%. What do you do?",
+ cues:["The strategy review concludes in 6 weeks","A second supplier quoted 8% below current price with no exclusivity requirement","Your current contract renews in 11 weeks","The 3-year lock-in includes a €500K break fee","The offering supplier has been your partner for 7 years with zero quality issues"],
+ coreAction:"Bridge with a 1-year extension at 8% reduction, no exclusivity, no lock-in. Wait for the strategy review before committing to any multi-year volume.",
+ keyReason:"The €500K break fee plus potential inventory write-down if the pivot is confirmed exceeds the 12% vs 8% saving differential by a large margin. The optionality cost of waiting 6 weeks is near zero.",
+ fullModel:"Do not sign the 3-year deal before the strategy review concludes. Counter with a 1-year extension at 8% reduction — matching the alternative supplier — with no exclusivity and no break fee. This preserves the relationship, gives the CFO a saving, and maintains strategic optionality. If the pivot is confirmed in 6 weeks, you avoid a €500K break fee.",
+ pattern:"Premature Lock-In Trap"},
+
+{id:11,cat:"Business",sub:"Negotiation",title:"Mid-Contract Renegotiation",
+ scenario:"Your largest client (35% of revenue) formally requests a 20% fee reduction citing market conditions. Your contract runs 14 more months with no renegotiation clause. You are currently above SLA on all metrics. What do you do?",
+ cues:["The client's new CPO started 3 months ago and is known for cost-cutting mandates","You are delivering above SLA on all contractual metrics","The client renewed with you 8 months ago after a competitive pitch","Two of your team are embedded full-time at the client site","The formal letter was co-signed by their legal team"],
+ coreAction:"Request a face-to-face with the CPO. Lead with SLA overperformance data and offer a value-expansion counter — more scope at the same price — rather than a price concession.",
+ keyReason:"A new CPO with a cost-cutting mandate sending a formal request on a contract with no renegotiation clause is a positioning move, not a genuine commercial grievance. SLA overperformance and a recent competitive renewal are your two strongest counters.",
+ fullModel:"Do not respond in writing — request a meeting with the CPO. Present above-SLA performance data first, before any discussion of price. Reference the 8-month renewal. Then offer to expand scope rather than reduce price: more value for the same cost reframes the conversation entirely. A new CPO needs a win — give them one that costs you nothing.",
+ pattern:"New Buyer Power Play"},
+
+{id:12,cat:"Business",sub:"Negotiation",title:"Day-of-Signing Cold Feet",
+ scenario:"A €2M annual contract is being signed today. One hour before, the client's newly appointed legal counsel emails requesting to 'discuss' the liability cap and IP ownership clauses. Both were agreed in principle 3 weeks ago. The client CEO is waiting in the room. What do you do?",
+ cues:["Both clauses were reviewed and agreed in principle 3 weeks ago with the previous counsel","The client's legal counsel was replaced 10 days ago","Your liability cap is industry-standard; IP clause is non-negotiable per your policy","The client CEO announced this partnership on LinkedIn this morning","Delaying costs your team approximately €8K in mobilisation fees already incurred"],
+ coreAction:"Meet the CEO privately before the signing room. Propose a sign-now / legal-confirm-later protocol: both parties sign today, counsel has 48 hours to raise any issue in writing.",
+ keyReason:"The CEO has already made a public commitment via LinkedIn. Their reputational exposure from a same-day delay is higher than yours. Route around the new counsel by going to the economic decision-maker directly.",
+ fullModel:"Go to the CEO privately before the signing. Propose: sign today and give both legal teams 48 hours to confirm the two clauses in writing. This preserves the CEO's public commitment, avoids same-day embarrassment, and still gives counsel their review. A CEO will almost always agree because the alternative is publicly unwinding a LinkedIn announcement.",
+ pattern:"New Counsel Ambush"},
+
+{id:13,cat:"Business",sub:"Negotiation",title:"Reference Request Pre-Signing",
+ scenario:"A prospect is about to sign a €1.5M contract. Procurement asks for three references. You have three strong references but one recently had a service issue — fully resolved in writing. Budget lapses in 4 days if unsigned. What do you do?",
+ cues:["The service issue was fully resolved and the client gave written confirmation","The prospect's budget lapses in 4 days if unsigned","Your two other references are strong advocates","The prospect's technical team has already signed off internally","The reference request came from procurement, not the economic buyer"],
+ coreAction:"Send all three references immediately. Include the resolved-issue client transparently, leading with the written resolution confirmation.",
+ keyReason:"A 4-day budget deadline with internal technical sign-off already done means speed matters more than perfect reference selection. Omitting the third and having the prospect find out later damages trust more than proactive transparency does.",
+ fullModel:"Send all three references today. For the client with the resolved issue, include the written resolution confirmation alongside the reference — frame it as evidence of how you handle problems. Transparency here is a differentiator. A lost deal due to a lapsed budget is a worse outcome than a slightly imperfect reference set.",
+ pattern:"Procurement Formality vs Budget Urgency"},
+
+{id:14,cat:"Business",sub:"Negotiation",title:"Banker Pushing Rushed Launch",
+ scenario:"Your M&A advisor wants to send the Information Memorandum to 22 buyers 10 days early — citing a 'market window.' Your financial model has no downside scenario. The advisor earns €1.8M only on close. What do you do?",
+ cues:["The advisor's success fee of €1.8M is payable only on close","Two of the 22 targeted buyers are known to be actively acquiring right now","Your financial projections have no downside or sensitivity analysis","The advisor has closed 4 similar deals in the past 18 months","Your CFO believes the projections are good enough to go"],
+ coreAction:"Push back. Take 8 additional days to build a downside scenario before launching — refuse the early timeline.",
+ keyReason:"The banker's success fee incentivises speed of close, not price maximisation. A model with no downside scenario will be challenged immediately by sophisticated buyers and used to chip your price.",
+ fullModel:"Refuse the early launch and take 8 working days to add a downside scenario and sensitivity analysis. Sophisticated buyers will flag the absence immediately and use it as a negotiating lever. The CFO's view reflects a bias toward closing, not toward maximising proceeds.",
+ pattern:"Incentive-Misaligned Advisor Pressure"},
+
+{id:15,cat:"Business",sub:"Negotiation",title:"Late Legal Flag",
+ scenario:"Three days before signing a major partnership, your outside counsel flags a clause they missed: the exclusivity territory is broader than intended and may block you from an adjacent market worth €3M over 3 years. Counterparty's lawyers have issued 'final' documents. What do you do?",
+ cues:["The adjacent market represents €3M revenue over 3 years","Counterparty's legal team has already issued final documents","Your in-house counsel describes the risk as theoretical but real","The partnership itself is worth €8M over 3 years","Your relationship with the counterparty CEO is strong"],
+ coreAction:"Call the counterparty CEO directly. Frame it as a technical cleanup on territory scope and propose a narrow two-line amendment — do not send a formal legal redline.",
+ keyReason:"A formal redline on final documents triggers a full legal review on both sides, adding weeks and significant cost. A CEO call on a two-line territory clarification takes 15 minutes. The strong existing relationship is a tool — use it.",
+ fullModel:"Call the counterparty CEO today. Frame it simply: 'Our counsel flagged a territory definition that's broader than what we discussed — it's a two-line fix.' If you send a formal redline instead, the counterparty's lawyers treat it as an invitation to reopen other points — adding 3 weeks and €15K in fees for something a phone call resolves.",
+ pattern:"Late Flag / Relationship Bridge"},
+
+{id:16,cat:"Business",sub:"Marketing",title:"Viral Negative Review",
+ scenario:"Your brand launches today. A macro-influencer (890K followers) posts a negative review — product arrived damaged. 3,200 shares in 2 hours. Your paid campaign is live at €4K/day. The damage was a logistics issue, not a product defect. What do you do?",
+ cues:["The damage was a logistics issue, not a product defect — replaceable and explainable","Your customer service team has already DM'd the influencer with an apology and a replacement offer","Your product has 47 verified 5-star reviews from the seeding campaign","Pausing the campaign costs €1,200 in pre-committed placement fees","Your brand has 12K followers — the influencer has 74x your reach"],
+ coreAction:"Pause the paid campaign immediately. Post a transparent public response on the influencer's thread. Acknowledge and fix visibly — do not defend.",
+ keyReason:"Running paid ads alongside a viral negative review creates a negative feedback loop. The logistics cause makes this fixable — but only if you move fast and publicly. The €1,200 pre-committed fee is irrelevant relative to the cost of running ads into a crisis.",
+ fullModel:"Pause the campaign now. Post a public response on the influencer's thread: acknowledge the logistics failure, confirm the replacement is on its way, and reference your 47 verified reviews. If the influencer sees a genuine and fast public response, a follow-up post is likely — which reaches 890K people with a positive narrative. Letting the campaign run is the worst option.",
+ pattern:"Launch Crisis Containment"},
+
+{id:17,cat:"Business",sub:"Marketing",title:"Competitor Price Slash",
+ scenario:"Your main competitor slashes their headline price by 30% overnight. Your pricing is now 25% above theirs. Your sales team is fielding calls from existing clients. You have a board meeting in 3 days. What do you do?",
+ cues:["Your NPS is 67 vs competitor's 41 published 2 months ago","The competitor has been loss-making for 6 consecutive quarters","Your gross margin is 58% — you can absorb a 10% cut and remain healthy","Three enterprise clients have already requested pricing reassurance calls","Your product roadmap has a major feature release in 6 weeks"],
+ coreAction:"Act immediately. Brief your sales team with a value narrative today, schedule the three enterprise reassurance calls this week, and hold your price.",
+ keyReason:"A company that has been loss-making for 6 quarters and cuts price by 30% is in distress, not strength. Matching the cut validates their move and destroys your margin. Your NPS advantage and upcoming release are your actual weapons.",
+ fullModel:"Do not wait for the board meeting. Brief your sales team today: this is a distress move, not a competitive one. Six consecutive loss-making quarters and a 30% slash signal a company burning cash to buy time. Lead enterprise reassurance calls with NPS data (67 vs 41) and the roadmap release in 6 weeks. Hold your price.",
+ pattern:"Distress Pricing Signal"},
+
+{id:18,cat:"Business",sub:"Marketing",title:"Influencer Goes Off-Script",
+ scenario:"A paid influencer partner (€15K, 3-month contract) posted content associating your brand with a political stance you have never taken. Not malicious — personal opinion bled into a product post. 18K engagements in 90 minutes. Post is still live. Your CMO is on a flight for 4 hours. What do you do?",
+ cues:["Your contract has a brand safety clause with an explicit termination right","The influencer has privately apologised via DM","Your audience skews politically diverse — no dominant lean","The post is still live and accumulating engagement","Your CMO is unreachable for 4 hours"],
+ coreAction:"Invoke the brand safety clause now. Request the post be taken down immediately. Release a brief neutral statement. Do not wait for the CMO.",
+ keyReason:"Every minute a politically divisive post with your brand in it stays live, it accumulates more engagement. A brand safety clause exists precisely for this situation — waiting 4 hours for the CMO is not defensible.",
+ fullModel:"Contact the influencer and invoke the brand safety clause — request the post be taken down. Given the private apology already received, they will comply quickly. Once down, release: 'This content did not reflect our brand guidelines.' Pause the partnership pending CMO review. You do not need CMO approval to invoke a contractual right your company already has.",
+ pattern:"Brand Safety Clause Activation"},
+
+{id:19,cat:"Business",sub:"Marketing",title:"A/B Test Unexpected Winner",
+ scenario:"Your team ran an A/B test on your homepage. Variant B — which your CMO dislikes aesthetically — outperformed Variant A by 34% on conversion over 14 days and 8,000 sessions. Statistical significance: 97%. Q3 budget planning is tomorrow. Your CMO wants to run it longer. What do you do?",
+ cues:["Statistical significance is 97% (p=0.03)","Variant B has run for exactly the minimum duration your analytics team specified as valid","Implementing Variant B costs €0 — it is already built","The CMO's objection is purely aesthetic","A 1% conversion lift is worth approximately €180K/year at current traffic"],
+ coreAction:"Present the data at tomorrow's Q3 meeting and ship Variant B. Frame it as a revenue decision, not a creative one.",
+ keyReason:"97% statistical significance at 8,000 sessions on the minimum required duration is a valid result. The CMO's aesthetic preference is not a data point. €180K annual revenue impact at €0 implementation cost has no credible counter-argument.",
+ fullModel:"Present tomorrow with three numbers front and centre: 97% significance, €180K/year impact, €0 cost. Frame it explicitly as a revenue decision — 'the data hired Variant B, we didn't.' Running it longer costs approximately €10K in forgone revenue per month and will produce the same result.",
+ pattern:"HiPPO Override"},
+
+{id:20,cat:"Business",sub:"Marketing",title:"Algorithm Kills Ad Performance",
+ scenario:"Overnight your Meta ad performance collapses: CPM up 60%, CTR down 40%, ROAS from 3.8x to 1.4x. No creative changes were made. Day 3 of the month. €28K of budget uncommitted. Your e-commerce revenue is 70% dependent on paid social. What do you do?",
+ cues:["Meta announced a broad algorithm update 48 hours ago affecting Advantage+ campaigns","Your top-performing creative is now 6 weeks old","You have an email list of 12,400 subscribers with 38% open rate","A UGC creator you work with has 3 unused video assets ready to deploy","Your organic social engagement has been flat for 90 days"],
+ coreAction:"Pause Advantage+ campaigns immediately. Reallocate budget to email and deploy the UGC assets in new manual campaigns. Do not wait for Meta to recover.",
+ keyReason:"An algorithm update combined with 6-week-old creative and 1.4x ROAS means every day you keep spending you are burning money. Your owned channels and fresh UGC creative are your fastest recovery levers — already available.",
+ fullModel:"Pause all Advantage+ campaigns now. Reallocate €8K to an email promotional send — at 38% open rate that is 4,700 engaged people for near-zero cost. Deploy the 3 UGC assets in new manual campaigns. Set a 72-hour review trigger. Do not wait for Meta to fix the algorithm — that timeline is outside your control.",
+ pattern:"Paid Social Dependency Triage"},
+
+{id:21,cat:"Everyday",sub:"Social",title:"Restaurant for a First Date",
+ scenario:"You suggested dinner and she said 'surprise me.' You have a confirmed booking at a mid-range Italian you know well. A friend just texted recommending a new opening with one good review. You have 20 minutes to confirm or cancel. What do you do?",
+ cues:["Her Instagram suggests she eats adventurously","The new place has 11 reviews, average 4.2 stars","Your Italian has never let you down across 3 visits","The new place is 10 minutes further away","You already have a confirmed reservation at the Italian"],
+ coreAction:"Keep the Italian booking. Do not switch to an unknown restaurant on a high-stakes occasion.",
+ keyReason:"Eleven reviews is not a sample size. A confirmed reservation at a reliably good restaurant beats an unproven opening. On a first date the downside of a bad experience outweighs the upside of an adventurous one.",
+ fullModel:"Keep the booking. The Italian has delivered three times. The new place adds distance, uncertainty, and the risk of a kitchen still finding its footing. Her adventurous Instagram is weak evidence — 'surprise me' means pleasant surprise, not calculated risk.",
+ pattern:"Known Reliability Beats Unknown Upside"},
+
+{id:22,cat:"Everyday",sub:"Logistics",title:"Choosing a New Gym",
+ scenario:"Your gym closed. You've visited two options: Gym A is 8 minutes away, has everything you use. Gym B is 15 minutes away, newer equipment, pool you haven't used in 4 years, costs €30/month more, requires a 12-month contract. You're ready to sign. What do you do?",
+ cues:["You haven't used a pool at a gym in 4 years","Gym A offers a 3-month no-commitment option","Gym B requires a 12-month contract","Your primary constraint is showing up consistently","Gym B has slightly better weekend opening hours"],
+ coreAction:"Sign with Gym A. Proximity and no commitment beat features you won't use.",
+ keyReason:"Proximity is the single strongest predictor of gym attendance. Every additional minute of travel distance reduces consistency. A pool unused in 4 years is not a feature — it is a justification.",
+ fullModel:"Sign the 3-month no-commitment option at Gym A. Seven minutes vs 15 minutes is the only number that matters for long-term attendance. The pool hasn't been used in 4 years. If Gym A works for 3 months, renew. If not, you are not locked in.",
+ pattern:"Proximity Beats Features for Habit Formation"},
+
+{id:23,cat:"Everyday",sub:"Social",title:"Dinner Party Gift",
+ scenario:"You're invited to a colleague's house for dinner — first time. You don't know them well. You're leaving in 45 minutes. One shop nearby. Options: wine, a plant, or chocolates. What do you bring?",
+ cues:["You have no idea whether they drink alcohol","Their LinkedIn photo shows a plant-heavy home office","The dinner is described as casual, one of six guests","You have 45 minutes and one shop nearby","You've never been to their home before"],
+ coreAction:"Bring good chocolates — or wine only if you have reason to believe they drink. Avoid the plant.",
+ keyReason:"Wine requires knowing they drink. A plant requires knowing they want one — LinkedIn evidence is too weak. Chocolates are the correct default under genuine uncertainty: consumable, low-risk, appropriate for any occasion.",
+ fullModel:"Skip the plant — LinkedIn is not a reliable gifting signal and a plant implies permanence in a home you've never visited. Skip wine unless you know they drink. Good chocolates, well-presented, are the correct answer under genuine uncertainty. Consumable means no commitment, no upkeep, no imposition.",
+ pattern:"Gifting Under Uncertainty — Default to the Consumable"},
+
+{id:24,cat:"Everyday",sub:"Finance",title:"Filing Taxes with One Uncertainty",
+ scenario:"Your accountant sent the tax filing 2 weeks ago. Deadline is in 4 days. One freelance invoice from January (€800) is unclear to you. You could file now, ask your accountant to double-check (2–3 days), or request a free automatic extension. What do you do?",
+ cues:["The late filing penalty is 10% of the outstanding tax amount","The uncertain invoice is €800 — small relative to total tax due","Your accountant has reviewed this income category before with no issues","Extensions are free and automatic if requested before the deadline","You filed late once before and paid €340 in penalties"],
+ coreAction:"File now as submitted. The €800 uncertainty is immaterial relative to the penalty risk.",
+ keyReason:"A €800 invoice represents a marginal tax impact at most. The accountant has reviewed this income type before. Waiting 2–3 days for a double-check puts you within 1–2 days of the deadline with no buffer. The penalty is a certain cost; the filing risk is a marginal one.",
+ fullModel:"File now. The €800 invoice has a small potential tax impact — and your accountant has reviewed this income type before without issues. If the €800 is later found to be misclassified, an amended filing is a routine procedure. The late penalty is not routine.",
+ pattern:"Small Uncertainty vs Certain Penalty"},
+
+{id:25,cat:"Everyday",sub:"Logistics",title:"Expiring Holiday Deal",
+ scenario:"You want a week off in 6 weeks. You've found a flight and hotel deal that expires tonight at a fair price. A colleague said they might want to join — they haven't confirmed after 3 days. You'd need to book a second room before midnight. What do you do?",
+ cues:["The deal expires at midnight with no extension","Your colleague said 'maybe, let me check' 3 days ago and hasn't followed up","You've wanted this break for 2 months","The room price will likely be 25–35% higher if booked later","A solo trip is genuinely fine with you"],
+ coreAction:"Book for yourself now. Do not hold a confirmed decision hostage to an unconfirmed one.",
+ keyReason:"Three days without a follow-up is functionally a soft no. A midnight deadline on a deal you've wanted for 2 months cannot be subordinated to a non-answer. Your colleague can book separately if they decide to join.",
+ fullModel:"Book your own flight and room tonight. A 3-day non-response to a direct invitation is functionally a no — people who want to go on a trip say so quickly. You've wanted this for 2 months. The deal expires tonight. These two facts are sufficient.",
+ pattern:"Don't Hold a Confirmed Decision for an Unconfirmed One"},
+
+{id:26,cat:"Everyday",sub:"Emergency",title:"Forgot Your Passport",
+ scenario:"You're at the airport. Flight boards in 90 minutes. Check-in closes in 50 minutes. You reach for your passport — it's not there. Home is 35 minutes by taxi. You have travel insurance and there is one later flight today. What do you do?",
+ cues:["A taxi there and back is 70 minutes — 20 minutes past check-in close","Your flatmate is home and could help move the passport toward you","The airline's same-day rebooking fee is €180","Your travel insurance covers missed departures due to document error","There is one later flight today departing 5 hours from now"],
+ coreAction:"Call your flatmate immediately to start moving the passport toward you. Simultaneously check the later flight and confirm insurance coverage. Run both tracks in parallel — do not do them sequentially.",
+ keyReason:"You have two parallel options: get the passport to you in time, or accept the miss and rebook. The mistake most people make is picking one track and pursuing it fully before evaluating the other. Parallel action preserves both options.",
+ fullModel:"Call your flatmate the moment you confirm the passport is missing. While they start moving, check the later flight availability and confirm your insurance covers missed departure. If the flatmate can get a taxi to meet a courier or deliver to a closer point, the maths may work. If not, you have the later flight and insurance as a clean fallback. The worst response is standing still or pursuing one option fully before considering the other.",
+ pattern:"Parallel Actions Beat Sequential Ones Under Time Pressure"},
+
+{id:27,cat:"Everyday",sub:"Emergency",title:"Storm Turns on a Hike",
+ scenario:"You're 2 hours into a 4-hour mountain hike. Sky has shifted: dark clouds moving fast, temperature dropping, wind picking up. The summit is 45 minutes ahead. Trailhead is 2 hours back. A marked staffed refuge is 30 minutes off the main trail. It is 2:20pm. What do you do?",
+ cues:["Lightning was forecast as possible after 3pm — it is now 2:20pm","You have a light rain jacket but no thermal layer","The refuge is marked as staffed on your trail map","Two other hikers ahead of you are pressing on toward the summit","Your phone has 40% battery and weak but present signal"],
+ coreAction:"Turn toward the refuge immediately. Do not attempt the summit.",
+ keyReason:"No thermal layer plus lightning forecast at 3pm plus fast-moving dark clouds at 2:20pm means your safety margin is gone. The refuge is 30 minutes away. The summit is 45 minutes away and then you still need to descend in worsening conditions.",
+ fullModel:"Turn off the main trail toward the refuge now. You have 40 minutes before the forecasted lightning window and no thermal layer. The two hikers pressing on are not evidence the route is safe. The summit bias — the pull to continue because you've already invested time — is the most common cognitive error in outdoor emergencies.",
+ pattern:"Deteriorating Conditions — Exit Before Margin Is Gone"},
+
+{id:28,cat:"Everyday",sub:"Emergency",title:"Child Goes Quiet in the Pool",
+ scenario:"You're at a public pool with your 7-year-old nephew. You look away for 30 seconds to answer a text. When you look back you cannot see him at the surface. The pool is moderately busy. A lifeguard is at the far end, approximately 25 metres away. What do you do?",
+ cues:["You cannot see him at the surface","The pool is 1.2m at the shallow end where he was playing","He was wearing a swim vest 10 minutes ago — you're not sure if he still has it on","The lifeguard is approximately 25 metres away","Three seconds have passed since you noticed"],
+ coreAction:"Enter the water immediately and shout for the lifeguard simultaneously. Do not walk to the lifeguard first.",
+ keyReason:"Walking 25 metres to the lifeguard takes 15–20 seconds. In a child water emergency, that window is the difference between a scare and a tragedy. The instinct to 'get the professional' is the wrong order of operations.",
+ fullModel:"Enter the water now and shout loudly for the lifeguard as you move — other pool users will relay the call. Do not walk to the lifeguard before entering the water. In child water emergencies, the adult present acts first and summons help simultaneously. Every second of deliberation is a second without intervention.",
+ pattern:"Child Water Emergency — Physical First, Procedural Second"},
+
+{id:29,cat:"Everyday",sub:"Social",title:"Responding to a Difficult Text",
+ scenario:"A friend sends a long message expressing frustration with how you handled a situation. Some of it is fair, some is not. You've just read it. Your instinct is to reply immediately and defend yourself on the parts you disagree with. What do you do?",
+ cues:["You're currently annoyed and reactive after reading it","The message has legitimate points buried in emotional language","Replying immediately while reactive has gone badly for you before in similar situations","This friend is important to you","There is no urgency — this can wait an hour without consequence"],
+ coreAction:"Wait at least an hour before replying. Re-read the message once more before writing anything.",
+ keyReason:"Your current emotional state is reactive. Reactive replies to emotionally loaded messages have a poor track record. The friend is important, there is no urgency, and the message contains legitimate points that deserve a considered response — not a defensive one.",
+ fullModel:"Put the phone down. Do not draft a reply while reactive. Wait a minimum of one hour. Re-read the message when calmer, this time looking for the fair points. Then reply — acknowledging the fair points first, addressing the unfair ones briefly and without heat. The goal is preserving the friendship, not winning the argument.",
+ pattern:"Emotional State Is a Reliable Signal to Delay"},
+
+{id:30,cat:"Everyday",sub:"Emergency",title:"Engine Warning Light on the Motorway",
+ scenario:"You're driving alone on a motorway, 40 minutes from your destination. The engine temperature warning light turns red. You're between exits — the last was 5 minutes back, the next is 8 minutes ahead. Traffic is moving at 110 km/h. You have roadside assistance. What do you do?",
+ cues:["A red temperature warning means the engine is overheating now, not imminently","Driving an overheating engine can cause permanent seizure within minutes","The next exit has a service station — the last one did not","You have full roadside assistance coverage","Pulling onto the hard shoulder is legal and designed for exactly this situation"],
+ coreAction:"Indicate and pull onto the hard shoulder immediately. Do not drive to the next exit.",
+ keyReason:"Red means stop now. Eight minutes of driving an overheating engine at motorway speed causes permanent, unrecoverable engine damage. The hard shoulder exists for this situation. Roadside assistance will come to you.",
+ fullModel:"Indicate left immediately and pull onto the hard shoulder. Turn the engine off. A red temperature warning is not an advisory — it means the engine is overheating right now. The next exit being 8 minutes away is irrelevant: 8 minutes of driving an overheating engine at motorway speed causes catastrophic damage. The cost of a tow is a fraction of the cost of an engine replacement.",
+ pattern:"Red Warning Means Stop Now — Not Soon"},
+];
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const getTimingScore = s => s<20?10:s<35?6:s<=60?3:0;
+const getCueScore    = n => n<=1?10:n===2?7:n===3?4:1;
+const shuffle        = arr => [...arr].sort(()=>Math.random()-.5);
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let state = {
+  screen:"home", category:"all", questions:[], qIdx:0,
+  visibleCues:[], answer:"", elapsed:0,
+  gameAnswers:[], results:null, expandedResult:null,
+  evalMsg:"Evaluating your decisions",
+  timerInterval:null, timerStart:null,
+};
+
+function stopTimer(){
+  if(state.timerInterval){ clearInterval(state.timerInterval); state.timerInterval=null; }
+}
+
+function startTimer(){
+  stopTimer();
+  state.timerStart = Date.now() - state.elapsed*1000;
+  state.timerInterval = setInterval(()=>{
+    const e = Math.floor((Date.now()-state.timerStart)/1000);
+    state.elapsed = e;
+    updateTimerUI();
+    if(e>=90){ stopTimer(); autoSubmit(); }
+  },200);
+}
+
+function getCurrentAnswerObj(forceElapsed){
+  const q = state.questions[state.qIdx];
+  if(!q) return null;
+  const e = forceElapsed!==undefined ? forceElapsed : state.elapsed;
+  return {
+    questionId:q.id, title:q.title, scenario:q.scenario,
+    sub:q.sub, cat:q.cat, answer:state.answer.trim(),
+    elapsed:e, cluesUsed:state.visibleCues.length,
+    coreAction:q.coreAction, keyReason:q.keyReason,
+    fullModel:q.fullModel, pattern:q.pattern,
+    timingScore:getTimingScore(e), cueScore:getCueScore(state.visibleCues.length),
+  };
+}
+
+function saveCurrentAndAdvance(forced=false){
+  const a = getCurrentAnswerObj(forced?90:state.elapsed);
+  if(!a) return;
+  if(!state.gameAnswers.find(x=>x.questionId===a.questionId)){
+    state.gameAnswers.push(a);
+  }
+  if(state.qIdx+1 < state.questions.length){
+    state.qIdx++; state.visibleCues=[]; state.answer=""; state.elapsed=0;
+    render(); startTimer();
+  } else {
+    endGame();
+  }
+}
+
+function autoSubmit(){ saveCurrentAndAdvance(true); }
+
+// ── Scoring via Vercel API route ──────────────────────────────────────────────
+async function endGame(){
+  stopTimer();
+  const cur = getCurrentAnswerObj();
+  let all = [...state.gameAnswers];
+  if(cur && !all.find(a=>a.questionId===cur.questionId)) all.push(cur);
+  if(all.length===0) return;
+
+  state.gameAnswers = all;
+  state.screen = "scoring";
+  render();
+
+  let di=0;
+  const msgs=["Evaluating your decisions","Evaluating your decisions.","Evaluating your decisions..","Evaluating your decisions..."];
+  const msgTimer = setInterval(()=>{ state.evalMsg=msgs[++di%4]; updateEvalMsg(); },500);
+
+  try{
+    const res = await fetch("/api/score", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ answers: all }),
+    });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error||"API error");
+
+    const evals = data.evaluations;
+    state.results = all.map((a,i)=>({
+      ...a,
+      actionScore:evals[i]?.actionScore??0,
+      reasonScore:evals[i]?.reasonScore??0,
+      feedback:evals[i]?.feedback??"",
+      totalScore:(evals[i]?.actionScore??0)+(evals[i]?.reasonScore??0)+a.timingScore+a.cueScore,
+    }));
+    clearInterval(msgTimer);
+    state.screen="results";
+    render();
+  }catch(err){
+    clearInterval(msgTimer);
+    state.results = all.map(a=>({
+      ...a, actionScore:0, reasonScore:0,
+      feedback:"Scoring unavailable — check ANTHROPIC_API_KEY in Vercel environment variables.",
+      totalScore:a.timingScore+a.cueScore,
+    }));
+    state.screen="results";
+    render();
+  }
+}
+
+// ── Timer partial updates ─────────────────────────────────────────────────────
+function updateTimerUI(){
+  const e=state.elapsed;
+  const remaining=Math.max(0,90-e);
+  const r=34, circ=2*Math.PI*r;
+  const offset=circ*(e/90);
+  const color=e>60?"#E05252":e>35?"#D4A843":"#C4A882";
+  const arc=document.getElementById("timer-arc");
+  const num=document.getElementById("timer-num");
+  const pts=document.getElementById("timer-pts");
+  const cue=document.getElementById("cue-pts");
+  if(arc){ arc.setAttribute("stroke-dashoffset",offset); arc.setAttribute("stroke",color); }
+  if(num){ num.textContent=remaining; num.style.color=color; }
+  if(pts){ pts.textContent=getTimingScore(e)+"/10"; pts.style.color=color; }
+  if(cue){ cue.textContent=getCueScore(state.visibleCues.length)+"/10"; }
+}
+
+function updateEvalMsg(){
+  const el=document.getElementById("eval-msg");
+  if(el) el.textContent=state.evalMsg;
+}
+
+// ── Render helpers ────────────────────────────────────────────────────────────
+function badge(label,bg,color,border){
+  return `<span class="badge" style="background:${bg};color:${color};border:1px solid ${border}">${label}</span>`;
+}
+const CAT_STYLE={
+  Business:{bg:"rgba(196,168,130,0.12)",color:"#C4A882",border:"rgba(196,168,130,0.3)"},
+  Everyday:{bg:"rgba(91,173,127,0.12)",color:"#5BAD7F",border:"rgba(91,173,127,0.3)"},
+};
+function catBadge(cat){ const c=CAT_STYLE[cat]||{bg:"rgba(233,233,221,0.07)",color:"rgba(233,233,221,0.5)",border:"rgba(233,233,221,0.13)"}; return badge(cat,c.bg,c.color,c.border); }
+function subBadge(sub){ return badge(sub,"rgba(233,233,221,0.07)","rgba(233,233,221,0.5)","rgba(233,233,221,0.13)"); }
+
+function timerRingHTML(){
+  const e=state.elapsed,r=34,circ=2*Math.PI*r,offset=circ*(e/90);
+  const color=e>60?"#E05252":e>35?"#D4A843":"#C4A882";
+  const remaining=Math.max(0,90-e);
+  return `<div style="position:relative;width:80px;height:80px;flex-shrink:0">
+    <svg width="80" height="80" style="transform:rotate(-90deg)">
+      <circle cx="40" cy="40" r="${r}" fill="none" stroke="rgba(233,233,221,0.07)" stroke-width="4"/>
+      <circle id="timer-arc" cx="40" cy="40" r="${r}" fill="none" stroke="${color}" stroke-width="4"
+        stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" style="transition:stroke .5s"/>
+    </svg>
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+      <span id="timer-num" style="font-size:18px;font-weight:700;color:${color};line-height:1">${remaining}</span>
+      <span style="font-size:9px;font-weight:600;color:rgba(233,233,221,0.45);letter-spacing:.1em">SEC</span>
+    </div>
+  </div>`;
+}
+
+function scoreBarHTML(value,max,color){
+  const pct=max>0?Math.round(value/max*100):0;
+  return `<div style="display:flex;align-items:center;gap:8px">
+    <div style="flex:1;height:4px;background:rgba(233,233,221,0.07);border-radius:2px">
+      <div style="width:${pct}%;height:100%;background:${color};border-radius:2px"></div>
+    </div>
+    <span style="font-size:12px;font-weight:600;color:${color};min-width:36px;text-align:right">${value}/${max}</span>
+  </div>`;
+}
+
+// ── Home ──────────────────────────────────────────────────────────────────────
+function renderHome(){
+  const cats=[
+    {key:"all",label:"All Questions",count:30,desc:"Business + Everyday"},
+    {key:"business",label:"Business",count:20,desc:"M&A · Negotiation · Marketing"},
+    {key:"everyday",label:"Everyday",count:10,desc:"Social · Logistics · Emergency"},
+  ];
+  return `<div style="min-height:540px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 0;text-align:center" class="fade-in">
+    <div style="font-size:11px;font-weight:600;letter-spacing:.18em;color:#C4A882;text-transform:uppercase;margin-bottom:16px">Flow In Practice</div>
+    <h1 style="font-size:52px;font-weight:700;color:#E9E9DD;margin:0 0 12px;letter-spacing:-.02em;line-height:1">THRESHOLD</h1>
+    <p style="font-size:15px;color:rgba(233,233,221,0.55);margin:0 0 48px;max-width:380px;line-height:1.7">Decision-making training under pressure.<br>Free-form answers. Real consequences.</p>
+    <div style="display:flex;gap:12px;margin-bottom:40px;flex-wrap:wrap;justify-content:center">
+      ${cats.map(c=>`
+      <button data-action="setcat" data-key="${c.key}" style="padding:16px 20px;text-align:left;border-radius:10px;
+        border:1px solid ${state.category===c.key?"#C4A882":"rgba(233,233,221,0.13)"};
+        background:${state.category===c.key?"rgba(196,168,130,0.12)":"rgba(233,233,221,0.05)"};
+        cursor:pointer;transition:all .2s;min-width:150px">
+        <div style="font-size:13px;font-weight:600;color:${state.category===c.key?"#C4A882":"#E9E9DD"};margin-bottom:4px">${c.label}</div>
+        <div style="font-size:11px;color:rgba(233,233,221,0.5)">${c.count} questions</div>
+        <div style="font-size:11px;color:rgba(233,233,221,0.5)">${c.desc}</div>
+      </button>`).join("")}
+    </div>
+    <button data-action="startgame" class="btn-primary" style="padding:16px 52px">Start Game</button>
+    <div style="margin-top:48px;display:flex;gap:40px;flex-wrap:wrap;justify-content:center">
+      ${[["Answer freely","Write what you'd do and why — no options given"],
+         ["Draw clues","Each clue costs time. Fewer = higher score."],
+         ["37 pts max","Action + Reason + Timing + Cue discipline"]].map(([t,d])=>`
+      <div style="text-align:center;max-width:150px">
+        <div style="font-size:11px;font-weight:600;color:#C4A882;margin-bottom:5px;text-transform:uppercase;letter-spacing:.08em">${t}</div>
+        <div style="font-size:12px;color:rgba(233,233,221,0.5);line-height:1.6">${d}</div>
+      </div>`).join("")}
+    </div>
+  </div>`;
+}
+
+// ── Game ──────────────────────────────────────────────────────────────────────
+function renderGame(){
+  const q=state.questions[state.qIdx];
+  if(!q) return "";
+  const cuePts=getCueScore(state.visibleCues.length);
+  const timPts=getTimingScore(state.elapsed);
+  const isLast=state.qIdx+1>=state.questions.length;
+  const timColor=state.elapsed>60?"#E05252":state.elapsed>35?"#D4A843":"#C4A882";
+  const timMsg=state.elapsed>60?`<span style="color:#E05252">0 timing points</span>`
+    :state.elapsed>35?`<span style="color:#D4A843">3 timing points</span>`
+    :state.elapsed>20?`<span style="color:#D4A843">6 timing points</span>`
+    :`<span style="color:#5BAD7F">10 timing points</span>`;
+
+  const cluesHTML=state.visibleCues.length>0?`
+    <div>
+      <div class="score-label" style="margin-bottom:8px">Clues drawn (${state.visibleCues.length}/5)</div>
+      ${state.visibleCues.map((c,i)=>`
+      <div style="display:flex;align-items:flex-start;gap:10px;background:rgba(196,168,130,0.1);
+        border:1px solid rgba(196,168,130,0.2);border-radius:7px;padding:10px 14px;margin-bottom:6px">
+        <span style="font-size:10px;font-weight:700;color:#C4A882;min-width:16px;margin-top:2px">#${i+1}</span>
+        <span style="font-size:13px;color:#E9E9DD;line-height:1.5">${c}</span>
+      </div>`).join("")}
+    </div>`:"";
+
+  return `<div class="fade-in">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;font-weight:600;color:rgba(233,233,221,0.45);letter-spacing:.1em;text-transform:uppercase">Q ${state.qIdx+1} / ${state.questions.length}</span>
+        ${catBadge(q.cat)} ${subBadge(q.sub)}
+      </div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <span style="font-size:12px;color:rgba(233,233,221,0.45)">${state.gameAnswers.length} answered</span>
+        <button data-action="endgame" class="btn-danger">End Game</button>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:20px">
+      <div>
+        <div style="font-size:11px;font-weight:600;color:#C4A882;letter-spacing:.12em;text-transform:uppercase;margin-bottom:10px">${q.title}</div>
+        <p style="font-size:15px;color:#E9E9DD;line-height:1.8;margin:0">${q.scenario}</p>
+      </div>
+      ${cluesHTML}
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <button data-action="drawcue" style="padding:9px 18px;background:transparent;
+          border:1px solid ${state.visibleCues.length>=5?"rgba(233,233,221,0.13)":"#C4A882"};
+          border-radius:6px;color:${state.visibleCues.length>=5?"rgba(233,233,221,0.35)":"#C4A882"};
+          font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+          cursor:${state.visibleCues.length>=5?"not-allowed":"pointer"}">
+          ${state.visibleCues.length>=5?"All Clues Drawn":"Draw Clue "+(state.visibleCues.length+1)}
+        </button>
+        <span style="font-size:11px;color:rgba(233,233,221,0.5)">
+          Cue score: <span id="cue-pts" style="color:#C4A882;font-weight:600">${cuePts}/10</span>
+          &nbsp;·&nbsp;
+          Timing: <span id="timer-pts" style="color:${timColor};font-weight:600">${timPts}/10</span>
+        </span>
+      </div>
+      <div>
+        <div class="score-label" style="margin-bottom:8px">Your Decision</div>
+        <textarea id="answer-field" placeholder="What do you do? Be specific about your action and your reasoning...">${state.answer}</textarea>
+      </div>
+      <div style="display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:12px">
+          ${timerRingHTML()}
+          <div style="font-size:11px;color:rgba(233,233,221,0.5);line-height:1.9">${timMsg}<br>Auto-submit at 90s</div>
+        </div>
+        <button data-action="submit" class="btn-primary">${isLast?"Submit & End":"Submit & Next"}</button>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:12px;font-size:11px;color:rgba(233,233,221,0.3);letter-spacing:.08em">
+      All answers scored together when you end the game
+    </div>
+  </div>`;
+}
+
+// ── Scoring ───────────────────────────────────────────────────────────────────
+function renderScoring(){
+  return `<div style="min-height:500px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center">
+    <div style="width:48px;height:48px;border:3px solid rgba(233,233,221,0.08);border-top:3px solid #C4A882;border-radius:50%;animation:spin 1s linear infinite"></div>
+    <div id="eval-msg" style="font-size:16px;color:#E9E9DD;font-weight:500">${state.evalMsg}</div>
+    <div style="font-size:12px;color:rgba(233,233,221,0.5);max-width:280px;line-height:1.7">Comparing your answers to model responses and scoring each decision</div>
+  </div>`;
+}
+
+// ── Results ───────────────────────────────────────────────────────────────────
+function renderResults(){
+  if(!state.results) return "";
+  const R=state.results;
+  const total=R.reduce((s,r)=>s+r.totalScore,0);
+  const maxTot=R.length*37;
+  const pct=Math.round(total/maxTot*100);
+  const evalLabel=pct>=70?"Strong":pct>=40?"Good":"Weak";
+  const evalColor=pct>=70?"#5BAD7F":pct>=40?"#D4A843":"#E05252";
+  const avgA=(R.reduce((s,r)=>s+r.actionScore,0)/R.length).toFixed(1);
+  const avgR=(R.reduce((s,r)=>s+r.reasonScore,0)/R.length).toFixed(1);
+  const avgT=(R.reduce((s,r)=>s+r.timingScore,0)/R.length).toFixed(1);
+  const avgC=(R.reduce((s,r)=>s+r.cueScore,0)/R.length).toFixed(1);
+
+  const summaryGrid=[
+    ["Action Match","avg "+avgA+"/10","#C4A882",parseFloat(avgA)/10],
+    ["Reason Match","avg "+avgR+"/7","#5BAD7F",parseFloat(avgR)/7],
+    ["Timing","avg "+avgT+"/10","#D4A843",parseFloat(avgT)/10],
+    ["Cue Discipline","avg "+avgC+"/10","#E9E9DD",parseFloat(avgC)/10],
+  ].map(([lbl,val,col,ratio])=>`
+    <div style="background:rgba(233,233,221,0.05);border-radius:8px;padding:12px 14px">
+      <div class="score-label" style="margin-bottom:6px">${lbl}</div>
+      <div style="font-size:16px;font-weight:700;color:${col};margin-bottom:6px">${val}</div>
+      <div style="height:3px;background:rgba(233,233,221,0.07);border-radius:2px">
+        <div style="width:${Math.round(ratio*100)}%;height:100%;background:${col};border-radius:2px"></div>
+      </div>
+    </div>`).join("");
+
+  const questionCards=R.map((r,i)=>{
+    const open=state.expandedResult===i;
+    const catC=CAT_STYLE[r.cat]||{};
+    const qPct=Math.round(r.totalScore/37*100);
+    const qColor=qPct>=70?"#5BAD7F":qPct>=40?"#D4A843":"#E05252";
+    const detail=open?`
+      <div style="padding:0 18px 18px;border-top:1px solid rgba(233,233,221,0.13)">
+        <div style="padding-top:16px;display:flex;flex-direction:column;gap:14px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            ${[["Action",r.actionScore,10,"#C4A882"],["Reason",r.reasonScore,7,"#5BAD7F"],["Timing",r.timingScore,10,"#D4A843"],["Cues",r.cueScore,10,"#E9E9DD"]].map(([lbl,v,mx,col])=>`
+            <div><div class="score-label" style="margin-bottom:4px">${lbl}</div>${scoreBarHTML(v,mx,col)}</div>`).join("")}
+          </div>
+          ${r.feedback?`
+          <div style="background:rgba(233,233,221,0.05);border-radius:7px;padding:10px 14px;border-left:3px solid ${qColor}">
+            <div class="score-label" style="margin-bottom:5px">Evaluation</div>
+            <p style="margin:0;font-size:13px;color:#E9E9DD;line-height:1.6;font-style:italic">${r.feedback}</p>
+          </div>`:""}
+          <div>
+            <div class="score-label" style="margin-bottom:6px">Your Answer</div>
+            <p style="margin:0;font-size:13px;color:#E9E9DD;line-height:1.7;background:rgba(233,233,221,0.05);border-radius:6px;padding:10px 12px">${r.answer||'<em style="color:rgba(233,233,221,0.35)">No answer submitted</em>'}</p>
+          </div>
+          <div>
+            <div class="score-label" style="color:#C4A882;margin-bottom:6px">Model Answer</div>
+            <p style="margin:0;font-size:13px;color:#E9E9DD;line-height:1.7;background:rgba(196,168,130,0.1);border:1px solid rgba(196,168,130,0.2);border-radius:6px;padding:10px 12px">${r.fullModel}</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="score-label">RPD Pattern:</span>
+            <span style="font-size:12px;font-weight:600;color:#C4A882">${r.pattern}</span>
+          </div>
+        </div>
+      </div>`:"";
+
+    return `<div style="background:#243044;border-radius:10px;border:1px solid rgba(233,233,221,0.13);overflow:hidden;margin-bottom:8px">
+      <button data-action="toggleresult" data-idx="${i}" style="width:100%;padding:14px 18px;background:transparent;border:none;
+        cursor:pointer;display:flex;align-items:center;gap:10px;text-align:left">
+        <span style="font-size:11px;font-weight:700;color:rgba(233,233,221,0.4);min-width:22px">${String(i+1).padStart(2,"0")}</span>
+        ${badge(r.cat,catC.bg||"rgba(233,233,221,0.07)",catC.color||"rgba(233,233,221,0.5)",catC.border||"rgba(233,233,221,0.13)")}
+        <span style="flex:1;font-size:13px;font-weight:600;color:#E9E9DD;text-align:left">${r.title}</span>
+        <span style="font-size:14px;font-weight:700;color:${qColor};min-width:44px;text-align:right">${r.totalScore}/37</span>
+        <span style="font-size:11px;color:rgba(233,233,221,0.35)">${open?"▲":"▼"}</span>
+      </button>
+      ${detail}
+    </div>`;
+  }).join("");
+
+  return `<div class="fade-in">
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:20px">
+        <div>
+          <div class="score-label" style="margin-bottom:8px">Session Complete</div>
+          <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+            <span style="font-size:52px;font-weight:700;color:#E9E9DD;line-height:1">${total}</span>
+            <span style="font-size:16px;color:rgba(233,233,221,0.5)">/ ${maxTot} pts</span>
+            <span style="font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+              color:${evalColor};background:${evalColor}22;border:1px solid ${evalColor}44;
+              border-radius:6px;padding:5px 14px">${evalLabel}</span>
+          </div>
+        </div>
+        <div style="font-size:13px;color:rgba(233,233,221,0.5);text-align:right;line-height:2">
+          <span style="color:#E9E9DD;font-weight:600">${R.length}</span> decisions<br>
+          <span style="color:#E9E9DD;font-weight:600">${pct}%</span> of maximum
+        </div>
+      </div>
+      <div style="height:6px;background:rgba(233,233,221,0.07);border-radius:3px;margin-bottom:20px;overflow:hidden">
+        <div style="width:${pct}%;height:100%;background:${evalColor};border-radius:3px"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">${summaryGrid}</div>
+    </div>
+    <div class="score-label" style="margin-bottom:12px">Decision Breakdown</div>
+    ${questionCards}
+    <div style="display:flex;gap:12px;margin-top:20px;justify-content:center;flex-wrap:wrap">
+      <button data-action="home" class="btn-outline">Back to Menu</button>
+      <button data-action="replay" class="btn-primary">Play Again</button>
+    </div>
+  </div>`;
+}
+
+// ── Render + bind ─────────────────────────────────────────────────────────────
+function render(){
+  const app=document.getElementById("app");
+  if(state.screen==="home")    app.innerHTML=renderHome();
+  else if(state.screen==="game")    app.innerHTML=renderGame();
+  else if(state.screen==="scoring") app.innerHTML=renderScoring();
+  else if(state.screen==="results") app.innerHTML=renderResults();
+  bindEvents();
+}
+
+function bindEvents(){
+  document.querySelectorAll("[data-action]").forEach(el=>{
+    el.addEventListener("click",()=>{
+      const action=el.getAttribute("data-action");
+      if(action==="setcat"){
+        state.category=el.getAttribute("data-key"); render();
+      } else if(action==="startgame"){
+        let pool=[...S];
+        if(state.category==="business") pool=S.filter(s=>s.cat==="Business");
+        if(state.category==="everyday") pool=S.filter(s=>s.cat==="Everyday");
+        state.questions=shuffle(pool); state.qIdx=0; state.visibleCues=[];
+        state.answer=""; state.elapsed=0; state.gameAnswers=[];
+        state.results=null; state.expandedResult=null; state.screen="game";
+        render(); setTimeout(startTimer,100);
+      } else if(action==="drawcue"){
+        if(state.visibleCues.length>=5) return;
+        const af=document.getElementById("answer-field");
+        if(af) state.answer=af.value;
+        const q=state.questions[state.qIdx];
+        if(q) state.visibleCues.push(q.cues[state.visibleCues.length]);
+        render(); startTimer();
+      } else if(action==="submit"){
+        const af=document.getElementById("answer-field");
+        if(af) state.answer=af.value;
+        stopTimer(); saveCurrentAndAdvance(false);
+      } else if(action==="endgame"){
+        const af=document.getElementById("answer-field");
+        if(af) state.answer=af.value;
+        endGame();
+      } else if(action==="toggleresult"){
+        const idx=parseInt(el.getAttribute("data-idx"));
+        state.expandedResult=state.expandedResult===idx?null:idx; render();
+      } else if(action==="home"||action==="replay"){
+        stopTimer(); state.screen="home"; render();
+      }
+    });
+  });
+  const af=document.getElementById("answer-field");
+  if(af) af.addEventListener("input",()=>{ state.answer=af.value; });
+}
+
+render();
+</script>
+</body>
+</html>
